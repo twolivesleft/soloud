@@ -46,6 +46,8 @@ namespace SoLoud
 
 	// Core Audio driver back-end initialization call
 	result coreaudio_init(SoLoud::Soloud *aSoloud, unsigned int aFlags = Soloud::CLIP_ROUNDOFF, unsigned int aSamplerate = 44100, unsigned int aBuffer = 2048, unsigned int aChannels = 2);
+	// Replaces the output queue, for when iOS resets its media services
+	result coreaudio_restart(SoLoud::Soloud *aSoloud);
 
 	// OpenSL ES back-end initialization call
 	result opensles_init(SoLoud::Soloud *aSoloud, unsigned int aFlags = Soloud::CLIP_ROUNDOFF, unsigned int aSamplerate = 44100, unsigned int aBuffer = 2048, unsigned int aChannels = 2);

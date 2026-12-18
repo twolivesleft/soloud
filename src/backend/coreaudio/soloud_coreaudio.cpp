@@ -39,6 +39,11 @@ namespace SoLoud
 	{
 		return NOT_IMPLEMENTED;
 	}
+
+	result coreaudio_restart(SoLoud::Soloud *aSoloud)
+	{
+		return NOT_IMPLEMENTED;
+	}
 }
 #else
 
@@ -93,13 +98,9 @@ namespace SoLoud
 		AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
 	}
 
-	result coreaudio_init(SoLoud::Soloud *aSoloud, unsigned int aFlags, unsigned int aSamplerate, unsigned int aBuffer, unsigned int aChannels)
+	// Creates the output queue, fills it with silence and starts it
+	static result coreaudio_open(SoLoud::Soloud *aSoloud, unsigned int aSamplerate, unsigned int aBuffer)
 	{
-		aSoloud->postinit_internal(aSamplerate, aBuffer, aFlags, 2);
-		aSoloud->mBackendCleanupFunc = soloud_coreaudio_deinit;
-		aSoloud->mBackendPauseFunc = soloud_coreaudio_pause;
-		aSoloud->mBackendResumeFunc = soloud_coreaudio_resume;
-
 		AudioStreamBasicDescription audioFormat;
 		audioFormat.mSampleRate = aSamplerate;
 		audioFormat.mFormatID = kAudioFormatLinearPCM;
@@ -116,6 +117,7 @@ namespace SoLoud
 		if(result)
 		{
 			//printf("AudioQueueNewOutput failed (%d)\n", result);
+			audioQueue = 0;
 			return UNKNOWN_ERROR;
 		}
 
@@ -141,9 +143,38 @@ namespace SoLoud
 			//printf("AudioQueueStart failed (%d)\n", result);
 			return UNKNOWN_ERROR;
 		}
+		return 0;
+	}
+
+	result coreaudio_init(SoLoud::Soloud *aSoloud, unsigned int aFlags, unsigned int aSamplerate, unsigned int aBuffer, unsigned int aChannels)
+	{
+		aSoloud->postinit_internal(aSamplerate, aBuffer, aFlags, 2);
+		aSoloud->mBackendCleanupFunc = soloud_coreaudio_deinit;
+		aSoloud->mBackendPauseFunc = soloud_coreaudio_pause;
+		aSoloud->mBackendResumeFunc = soloud_coreaudio_resume;
+
+		result res = coreaudio_open(aSoloud, aSamplerate, aBuffer);
+		if (res != 0)
+			return res;
 
         aSoloud->mBackendString = "CoreAudio";
 		return 0;
+	}
+
+	// After iOS resets its media services, the queue gets no more buffers and
+	// the mixer stops for good. This replaces the queue and keeps every voice.
+	result coreaudio_restart(SoLoud::Soloud *aSoloud)
+	{
+		if (aSoloud->mBackendCleanupFunc != soloud_coreaudio_deinit)
+			return INVALID_PARAMETER;
+
+		if (audioQueue)
+		{
+			AudioQueueStop(audioQueue, true);
+			AudioQueueDispose(audioQueue, true);
+			audioQueue = 0;
+		}
+		return coreaudio_open(aSoloud, aSoloud->mSamplerate, aSoloud->mBufferSize);
 	}
 };
 #endif
